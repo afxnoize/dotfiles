@@ -47,6 +47,7 @@ presets:
       - "$XDG_CONFIG_HOME/kopia"
       - "$XDG_CONFIG_HOME/granted"
       - "$XDG_STATE_HOME/granted"
+      - "$XDG_CONFIG_HOME/cloudflare" # cf writes refreshed tokens back here
 
 auto-presets:
   - command: claude
