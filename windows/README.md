@@ -83,10 +83,11 @@ GitHub のリリースから入れるものは、週次の workflow（`.github/w
 - AutoHotkey v2、Argus（タスクマネージャ）、Kando（パイメニュー）、OpenInzone（INZONE Hub なしで Sony INZONE ヘッドセットを操作する）を winget で入れる
 - NirCmd は winget に登録されていないため、NirSoft の zip を取得して `%LOCALAPPDATA%\Programs\NirCmd` に展開し、ユーザーの `Path` に追加する
   - zip は SHA256 で検証する。NirSoft は版を上げると同じ URL の zip を差し替えるため、版が上がるとハッシュ不一致で失敗する。そのときは新しい版を確認して、TestScript と SetScript の両方のハッシュを更新する
-- BatteryHub（ワイヤレス機器のバッテリー残量をタスクバーに出す。旧名 Wireless Battery）も winget に登録されていないため、GitHub リリースの portable zip を `%LOCALAPPDATA%\Programs\BatteryHub` に展開する
-  - 版は URL で固定している。上げるときは URL と、TestScript と SetScript の両方のハッシュを更新する。ハッシュはリリースの `SHA256SUMS.txt` にある portable zip の行を使う
-  - 設定と電池の履歴は旧名のまま `HKCU\Software\WirelessBattery` と `%LOCALAPPDATA%\WirelessBattery` に残り、改名後もそのまま使われる
-  - サインイン時の自動起動は、アプリのメニューの *Start with Windows* で設定する
+- BatteryHub Taskbar（ワイヤレス機器のバッテリー残量をタスクバーに出す）も winget に登録されていないため、GitHub リリース（`ferloom/Wireless-Device-Battery-Monitor`）の setup を SHA256 で検証し、`/install /S /nolaunch` で入れる。入る先は `%LOCALAPPDATA%\Programs\BatteryHub\Taskbar`（ユーザー単位、管理者権限は不要）
+  - 元の C++ 版 BatteryHub（`krisgfx9/Wireless-Device-Battery-Monitor`）は、2026-11-22 に作者のアカウントが GitHub に停止され、リポジトリごと取得できなくなった。BatteryHub Taskbar はそれを Rust で書き直した別のアプリ
+  - 版と SHA256 は構成ファイルに固定し、週次の workflow が更新する（`Install-Release -InstallArgs`）
+  - 設定は `HKCU\Software\BatteryHub\Taskbar`、電池の履歴は `%LOCALAPPDATA%\BatteryHub\Taskbar` に置かれる。元の C++ 版の設定（`HKCU\Software\WirelessBattery`）は引き継がれない
+  - 元の C++ 版の portable を入れていたマシンでは、`%LOCALAPPDATA%\Programs\BatteryHub` 直下の旧ファイルと、その自動起動の設定が残る。構成ファイルは消さないため、不要なら手で消す
 - Tablacus Explorer（タブ型のファイラー）も winget に登録されていないため、GitHub リリースの zip を `%LOCALAPPDATA%\Programs\TablacusExplorer` に展開し、スタートメニューにショートカットを置く
   - zip は階層を保ったまま展開する（`Install-Release -KeepTree`）。既存のファイルは消さないため、版を上げても設定（同じフォルダの `config\`）は残る
   - 版と SHA256 は構成ファイルに固定し、週次の workflow が更新する

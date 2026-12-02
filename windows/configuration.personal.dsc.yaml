@@ -56,26 +56,26 @@ properties:
           Install-Release -Name NirCmd -Sha256 '51e34ed379dd099a96bbf0a2266003361e2864fe3ef2f8baed76634909763a7c' -Dir $dir -Extract '*' -Require (Join-Path $dir 'nircmd.exe') -AddToPath `
             -Url 'https://www.nirsoft.net/utils/nircmd-x64.zip'
 
-    # BatteryHub (formerly Wireless Battery) is not in the winget repository, so fetch
-    # the portable zip from the GitHub release. To upgrade, change the URL and the hash
-    # in both scripts (portable zip line of SHA256SUMS.txt).
+    # BatteryHub Taskbar (ferloom's Rust recode of BatteryHub) is not in the winget repository,
+    # so run the setup from the GitHub release silently. It installs per user.
+    # The weekly bump workflow moves the URL and the hash to the latest release.
     - resource: PSDscResources/Script
       id: batteryHub
       directives:
-        description: Install BatteryHub into %LOCALAPPDATA%\Programs\BatteryHub
+        description: Install BatteryHub Taskbar into %LOCALAPPDATA%\Programs\BatteryHub\Taskbar
       settings:
         GetScript: |
-          $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub'
-          @{ Result = (Test-Path (Join-Path $dir 'BatteryHub.exe')).ToString() }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub\Taskbar'
+          @{ Result = (Test-Path (Join-Path $dir 'batteryhub-taskbar.exe')).ToString() }
         TestScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
-          $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub'
-          Test-Release -Name BatteryHub -Sha256 '7a97a1ff0aefa895386077093b23a714df549a08fad3b1b9c37ccf2100a27026' -Require (Join-Path $dir 'BatteryHub.exe')
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub\Taskbar'
+          Test-Release -Name BatteryHubTaskbar -Sha256 '167d877520f058c1d4288e3d56f5228c2daff5962b5952d8ef2a231bf7354ecb' -Require (Join-Path $dir 'batteryhub-taskbar.exe')
         SetScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
-          $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub'
-          Install-Release -Name BatteryHub -Sha256 '7a97a1ff0aefa895386077093b23a714df549a08fad3b1b9c37ccf2100a27026' -Dir $dir -Extract '*' -Require (Join-Path $dir 'BatteryHub.exe') `
-            -Url 'https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/releases/download/v1.1.0/BatteryHub-1.1.0-portable.zip'
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub\Taskbar'
+          Install-Release -Name BatteryHubTaskbar -Sha256 '167d877520f058c1d4288e3d56f5228c2daff5962b5952d8ef2a231bf7354ecb' -Dir $dir -InstallArgs '/install /S /nolaunch' -Require (Join-Path $dir 'batteryhub-taskbar.exe') `
+            -Url 'https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v2.3.1/BatteryHub-Taskbar-Setup-v2.3.1.exe'
 
     # Tablacus Explorer is not in the winget repository, so fetch the zip from the GitHub release.
     # The zip is portable: settings live in config\ next to TE64.exe and survive upgrades,

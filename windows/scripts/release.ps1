@@ -71,7 +71,8 @@ function Test-Release {
     (-not $PathDir -or (Test-UserPath $PathDir))
 }
 
-# -FileName installs the download itself under that name; -Extract installs the zip entries matching the wildcard.
+# -FileName installs the download itself under that name; -Extract installs the zip entries matching the wildcard;
+# -InstallArgs runs the download as an installer with those arguments (-Dir is then where the installer puts it).
 # -Extract flattens the entries into -Dir unless -KeepTree keeps their folders. Files already in -Dir are left in place.
 function Install-Release {
   param(
@@ -81,22 +82,30 @@ function Install-Release {
     [Parameter(Mandatory)][string]$Dir,
     [string]$FileName,
     [string]$Extract,
+    [string]$InstallArgs,
     [string[]]$Require,
     [switch]$KeepTree,
     [switch]$AddToPath,
     [switch]$RegisterFont
   )
-  if ([bool]$FileName -eq [bool]$Extract) { throw "${Name}: pass exactly one of -FileName and -Extract" }
+  if (([bool]$FileName + [bool]$Extract + [bool]$InstallArgs) -ne 1) { throw "${Name}: pass exactly one of -FileName, -Extract and -InstallArgs" }
   if (Test-Release -Name $Name -Sha256 $Sha256 -Require $Require -PathDir $(if ($AddToPath) { $Dir })) { return }
 
   $download = Save-Download -Url $Url -Sha256 $Sha256
   $extracted = "$download-extracted"
   try {
     $stamp = Get-ReleaseStampPath $Name
-    New-Item -ItemType Directory -Path $Dir, (Split-Path $stamp) -Force -ErrorAction Stop | Out-Null
+    New-Item -ItemType Directory -Path (Split-Path $stamp) -Force -ErrorAction Stop | Out-Null
+    if ($InstallArgs) {
+      $proc = [Diagnostics.Process]::Start($download, $InstallArgs)
+      $proc.WaitForExit()
+      if ($proc.ExitCode) { throw "${Name}: installer failed with exit code $($proc.ExitCode)" }
+    } else {
+      New-Item -ItemType Directory -Path $Dir -Force -ErrorAction Stop | Out-Null
+    }
     if ($FileName) {
       Copy-Item -Path $download -Destination (Join-Path $Dir $FileName) -Force -ErrorAction Stop
-    } else {
+    } elseif ($Extract) {
       New-Item -ItemType Directory -Path $extracted -Force -ErrorAction Stop | Out-Null
       tar.exe -xf $download -C $extracted
       if ($LASTEXITCODE) { throw "${Name}: extraction failed: $download" }
