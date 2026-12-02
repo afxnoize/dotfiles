@@ -59,6 +59,8 @@ echo "next_asset"
 _assert "keeps the v prefix in the name" "Cica_v5.1.0.zip" "$(next_asset Cica_v5.0.3.zip v5.0.3 v5.1.0)"
 _assert "names without v" "BatteryHub-1.2.0-portable.zip" "$(next_asset BatteryHub-1.1.0-portable.zip v1.1.0 v1.2.0)"
 _assert "tags without v" "tool_2.0_win.zip" "$(next_asset tool_1.9_win.zip 1.9 2.0)"
+_assert "compact date version" "te261007.zip" "$(next_asset te260920.zip 26.9.20 26.10.7)"
+_assert "compact with leading zeros in the tag" "te261013.zip" "$(next_asset te261007.zip 26.10.07 26.10.13)"
 
 echo "newer"
 _assert "newer minor" ok "$(newer v0.31.0 v0.30.0 && echo ok || echo no)"

@@ -76,3 +76,53 @@ properties:
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub'
           Install-Release -Name BatteryHub -Sha256 '7a97a1ff0aefa895386077093b23a714df549a08fad3b1b9c37ccf2100a27026' -Dir $dir -Extract '*' -Require (Join-Path $dir 'BatteryHub.exe') `
             -Url 'https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/releases/download/v1.1.0/BatteryHub-1.1.0-portable.zip'
+
+    # Tablacus Explorer is not in the winget repository, so fetch the zip from the GitHub release.
+    # The zip is portable: settings live in config\ next to TE64.exe and survive upgrades,
+    # because the zip has no config\ and existing files are left in place.
+    # The weekly bump workflow moves the URL and the hash to the latest release.
+    - resource: PSDscResources/Script
+      id: tablacusExplorer
+      directives:
+        description: Install Tablacus Explorer into %LOCALAPPDATA%\Programs\TablacusExplorer
+      settings:
+        GetScript: |
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
+          @{ Result = (Test-Path (Join-Path (Get-TablacusDir) 'TE64.exe')).ToString() }
+        TestScript: |
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
+          $dir = Get-TablacusDir
+          Test-Release -Name TablacusExplorer -Sha256 '0f1f2a08174b27e3997642d187d25225f537d65d3d42695294e370e67a0dcc42' -Require (Join-Path $dir 'TE64.exe'), (Get-TablacusShortcutPath)
+        SetScript: |
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
+          $dir = Get-TablacusDir
+          Assert-TablacusClosed $dir
+          Install-Release -Name TablacusExplorer -Sha256 '0f1f2a08174b27e3997642d187d25225f537d65d3d42695294e370e67a0dcc42' -Dir $dir -Extract '*' -KeepTree -Require (Join-Path $dir 'TE64.exe') `
+            -Url 'https://github.com/tablacus/TablacusExplorer/releases/download/26.10.13/te261013.zip'
+          Install-TablacusShortcut $dir
+
+    # Add-ons from the Tablacus Explorer add-on site, pinned in scripts\tablacus.ps1.
+    # Each one is enabled once; disabling it in the options dialog sticks.
+    - resource: PSDscResources/Script
+      id: tablacusExplorerAddons
+      dependsOn:
+        - tablacusExplorer
+      directives:
+        description: Install and enable Tablacus Explorer add-ons
+      settings:
+        GetScript: |
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
+          $dir = Get-TablacusDir
+          @{ Result = ($TablacusAddons | Where-Object { Test-Path (Get-TablacusAddonRequire $dir $_.Id) } | ForEach-Object { $_.Id }) -join ',' }
+        TestScript: |
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
+          Test-TablacusAddons (Get-TablacusDir)
+        SetScript: |
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
+          $dir = Get-TablacusDir
+          Assert-TablacusClosed $dir
+          Install-TablacusAddons $dir

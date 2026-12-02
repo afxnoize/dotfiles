@@ -11,7 +11,9 @@
 # and URLs outside GitHub releases (NirCmd) are not pins and are left alone.
 #
 # The new asset name is the old one with the old version replaced by the new version
-# (v5.0.3 -> v5.1.0 turns Cica_v5.0.3.zip into Cica_v5.1.0.zip). When the latest release has no
+# (v5.0.3 -> v5.1.0 turns Cica_v5.0.3.zip into Cica_v5.1.0.zip). A name without the version as written
+# in the tag gets the compact form instead: each part zero-padded to two digits, dots dropped
+# (26.10.13 -> 26.10.7 turns te261013.zip into te261007.zip). When the latest release has no
 # asset of that name (the project renamed its files), the pin is left as is and reported as failed.
 # The old hash is replaced everywhere in the file, which also updates the TestScript copy.
 #
@@ -35,7 +37,26 @@ pins() {
 # next_asset <asset> <old tag> <new tag>: the asset name for the new release.
 next_asset() {
   local old=${2#v} new=${3#v}
+  if [[ $1 != *"$old"* ]]; then
+    old=$(compact_version "$old")
+    new=$(compact_version "$new")
+  fi
   echo "${1//"$old"/"$new"}"
+}
+
+# compact_version <version>: 26.10.7 -> 261007.
+compact_version() {
+  local part out=""
+  local -a parts
+  IFS=. read -ra parts <<<"$1"
+  for part in "${parts[@]}"; do
+    if [[ $part =~ ^[0-9]+$ ]]; then
+      out+=$(printf '%02d' "$((10#$part))")
+    else
+      out+=$part
+    fi
+  done
+  echo "$out"
 }
 
 # newer <a> <b>: succeed when version a is newer than version b.

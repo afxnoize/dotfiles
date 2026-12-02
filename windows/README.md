@@ -47,7 +47,8 @@ GitHub のリリースから入れるものは、週次の workflow（`.github/w
 
 - 対象は、`-Sha256 '<hash>'` の次の行に `-Url 'https://github.com/<owner>/<repo>/releases/download/<tag>/<asset>'` がある `Install-Release` の呼び出し。一覧ファイルはなく、構成ファイルから直接拾う
 - 新しい asset 名は、古い asset 名の版の部分を置き換えて作る。新しいリリースにその名前の asset がないとき（改名など）は書き換えず、workflow を失敗させて知らせる
-- NirCmd（GitHub 外）と WezTerm nightly（ハッシュなし）は対象外
+  - asset 名にタグの版がそのまま入っていなければ、版を詰めた形（各部を 2 桁にそろえ、点を除く）で置き換える。Tablacus Explorer はタグ `26.10.13` の asset が `te261013.zip` になる
+- NirCmd と Tablacus Explorer のアドオン（GitHub 外）、WezTerm nightly（ハッシュなし）は対象外
 
 ## configuration.dev.dsc.yaml が行うこと
 
@@ -86,6 +87,17 @@ GitHub のリリースから入れるものは、週次の workflow（`.github/w
   - 版は URL で固定している。上げるときは URL と、TestScript と SetScript の両方のハッシュを更新する。ハッシュはリリースの `SHA256SUMS.txt` にある portable zip の行を使う
   - 設定と電池の履歴は旧名のまま `HKCU\Software\WirelessBattery` と `%LOCALAPPDATA%\WirelessBattery` に残り、改名後もそのまま使われる
   - サインイン時の自動起動は、アプリのメニューの *Start with Windows* で設定する
+- Tablacus Explorer（タブ型のファイラー）も winget に登録されていないため、GitHub リリースの zip を `%LOCALAPPDATA%\Programs\TablacusExplorer` に展開し、スタートメニューにショートカットを置く
+  - zip は階層を保ったまま展開する（`Install-Release -KeepTree`）。既存のファイルは消さないため、版を上げても設定（同じフォルダの `config\`）は残る
+  - 版と SHA256 は構成ファイルに固定し、週次の workflow が更新する
+  - Tablacus Explorer を起動したままだと失敗する。終了時に `config\addons.xml` を書き戻し、実行ファイルもロックされるため
+  - 別の場所に入れていた Tablacus Explorer の設定を引き継ぐときは、構成ファイルを流す前に、その `config\` フォルダを上のフォルダへコピーする。流した後にコピーすると `addons.xml` が置き換わり、下のアドオンは無効のまま残る（構成ファイルは導入済みとみなして有効にし直さない）。その場合はオプション画面で有効にする
+- Tablacus Explorer のアドオンを、アドオンの配布サイト（`https://tablacus.github.io/TablacusExplorerAddons/`）の zip から `addons\` に入れ、有効にする
+  - 入れるアドオンと版、SHA256 は `scripts/tablacus.ps1` の `$TablacusAddons` に書く。配布サイトはハッシュを公開していないため、ダウンロードした zip から計算した値を書く
+  - 入れるもの: 分割（`split`）、非アクティブペイン（`inactivepane`）、タブグループ（`tabgroups`）、プレビュー（`preview`）、ステータスバー（`statusbar`）、サイズ情報バー（`sizestatus`）、アドオンの更新（`addonsupdater`）
+  - 有効にするのは、`config\addons.xml` にまだ項目がないアドオンだけ。オプション画面で無効にしたアドオンは、構成ファイルを流し直しても無効のまま
+  - `config\addons.xml` がなければ、Tablacus Explorer と同じく `init\addons.xml`（同梱のアドオンの既定）から作る
+  - 入れた後の更新は「アドオンの更新」に任せる。Tablacus Explorer の更新の確認のときに、アドオンも更新される
 
 ## 配布するファイル
 

@@ -72,6 +72,7 @@ function Test-Release {
 }
 
 # -FileName installs the download itself under that name; -Extract installs the zip entries matching the wildcard.
+# -Extract flattens the entries into -Dir unless -KeepTree keeps their folders. Files already in -Dir are left in place.
 function Install-Release {
   param(
     [Parameter(Mandatory)][string]$Name,
@@ -81,6 +82,7 @@ function Install-Release {
     [string]$FileName,
     [string]$Extract,
     [string[]]$Require,
+    [switch]$KeepTree,
     [switch]$AddToPath,
     [switch]$RegisterFont
   )
@@ -100,8 +102,11 @@ function Install-Release {
       if ($LASTEXITCODE) { throw "${Name}: extraction failed: $download" }
       $files = Get-ChildItem -Path $extracted -Recurse -File -Filter $Extract
       if (-not $files) { throw "${Name}: no files match $Extract" }
+      $root = (Get-Item -LiteralPath $extracted).FullName.TrimEnd('\')
       foreach ($file in $files) {
-        Copy-Item -Path $file.FullName -Destination (Join-Path $Dir $file.Name) -Force -ErrorAction Stop
+        $dest = Join-Path $Dir $(if ($KeepTree) { $file.FullName.Substring($root.Length + 1) } else { $file.Name })
+        New-Item -ItemType Directory -Path (Split-Path $dest) -Force -ErrorAction Stop | Out-Null
+        Copy-Item -Path $file.FullName -Destination $dest -Force -ErrorAction Stop
       }
       if ($RegisterFont) {
         # Per-user fonts are registered under HKCU with the full path of the file.
