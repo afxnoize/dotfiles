@@ -19,7 +19,7 @@
 
 ## 設定ファイル
 - `~/.paseo` のうち chezmoi で管理するのは `config.json` だけにする。ほかは agent の記録、ログ、鍵、pid などの状態なので管理しない
-- 実体は `~/.config/paseo/config.json` に置き、`~/.paseo/config.json` から symlink を張る（`dot_paseo/symlink_config.json.tmpl`）
+- 実体は `~/.config/paseo/config.json` に置き、`~/.paseo/config.json` から symlink を張る（`private_dot_paseo/symlink_config.json.tmpl`）
   - daemon は `config.json` を temp ファイルからの rename で書き戻すが、先に symlink を解決してから書く（paseo 0.17.4 の `private-files.js` の `resolveSymlinkedFile`）。そのため link は残り、実体が更新される
 - 実体は modify script（`dot_config/paseo/modify_private_config.json.tmpl`）で作る。既存のファイルに、管理するキーだけを jq で上書きする
   - daemon はアプリからの設定変更や `paseo plugin add` で `config.json` を自分で書き換える。ファイル全体をテンプレートにすると、`chezmoi apply` のたびにその変更が消える
