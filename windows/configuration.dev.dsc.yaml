@@ -79,7 +79,7 @@ properties:
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           (Test-Release -Name Cica -Sha256 'cbd1bcf1f3fd1ddbffe444369c76e42529add8538b25aeb75ab682d398b0506f') -and
             (Test-Release -Name UDEVGothic -Sha256 'c104c171f6ed8922ca52d74cd915a271e427f1e884e51431aae71d99e8b3b47b') -and
-            (Test-Release -Name PleckJP -Sha256 'ba58f5a6862099d126a47a353de8e8a909da5311a6d8848f36d32bc9d0abdf80')
+            (Test-Release -Name PleckJP -Sha256 '29eed90fc2b4a46cc59cfd9fa692262d9c8d8e1a6d9dd1036afa659e3069f4cc')
         SetScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           $fontDir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
@@ -87,8 +87,8 @@ properties:
             -Url 'https://github.com/miiton/Cica/releases/download/v5.0.3/Cica_v5.0.3.zip'
           Install-Release -Name UDEVGothic -Sha256 'c104c171f6ed8922ca52d74cd915a271e427f1e884e51431aae71d99e8b3b47b' -Dir $fontDir -Extract 'UDEVGothic-*.ttf' -RegisterFont `
             -Url 'https://github.com/yuru7/udev-gothic/releases/download/v2.2.0/UDEVGothic_v2.2.0.zip'
-          Install-Release -Name PleckJP -Sha256 'ba58f5a6862099d126a47a353de8e8a909da5311a6d8848f36d32bc9d0abdf80' -Dir $fontDir -Extract 'PleckJP-*.ttf' -RegisterFont `
-            -Url 'https://github.com/ryota2357/PleckJP/releases/download/v2.2.1/PleckJP_v2.2.1.zip'
+          Install-Release -Name PleckJP -Sha256 '29eed90fc2b4a46cc59cfd9fa692262d9c8d8e1a6d9dd1036afa659e3069f4cc' -Dir $fontDir -Extract 'PleckJP-*.ttf' -RegisterFont `
+            -Url 'https://github.com/ryota2357/PleckJP/releases/download/v2.3.0/PleckJP_v2.3.0.zip'
 
     # --- VCS ---
     - resource: Microsoft.WinGet.DSC/WinGetPackage
