@@ -48,7 +48,9 @@
 ### Claude Code の skills / plugins
 - 外部リポジトリの skill と plugin は `modules/claude-code/` の `programs.claude-code` で入れる。取得元は `flake = false` の入力にし、版は `flake.lock` で固定する。更新は `hmu <入力名>`
 - skill は `skills.<名前>` に入力のパスを渡す。リポジトリの一部だけを使うときは `"${inputs.<入力>}/skills/<パス>"` のようにディレクトリを指す。`configDir/skills/<名前>/` にファイルごとのリンクが張られる
-- plugin は `plugins` にリポジトリのパスを渡す。module が `claude` を `--plugin-dir <パス>` 付きの wrapper で包むので、`claude-code` は `packages.nix` に入れない（`bin/claude` が衝突する）
+- plugin は `plugins.<名前>` にリポジトリのパスを渡す。名前は plugin の `.claude-plugin/plugin.json` の `name` に合わせる。リストで渡すとストアパスのベース名（`xxxx-source`）がディレクトリ名になり、入力を更新するたびに変わる
+- plugin は `configDir/skills/<名前>/` にリンクされるので、`skills` や `dot_config/claude/skills/` と同じ名前にしない
+- module が `claude` を包んだ package を作るので、`claude-code` は `packages.nix` に入れない（`bin/claude` が衝突する）
 - `settings` と `marketplaces` は使わない。どちらかを設定すると module が `settings.json` を生成し、chezmoi が管理する `dot_config/claude/settings.json` と衝突する
 - 自分の skill は今までどおり `dot_config/claude/skills/` に置く。リポジトリ固有の skill と plugin は、そのリポジトリの `.claude/` で管理する
 

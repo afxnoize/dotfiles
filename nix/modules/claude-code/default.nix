@@ -40,13 +40,13 @@ in
       grilling = "${inputs.skills-mattpocock}/skills/productivity/grilling";
     };
 
-    plugins = [
-      "${inputs.plugin-imozuru}"
-      "${inputs.plugins-pstack}/plugins/pstack"
-      "${inputs.plugins-voltagent}/categories/10-research-analysis"
-      "${claude-timeline}"
-      "${prompt-rail}"
-      "${inputs.plugin-md-prompt}/plugins/md-prompt"
-    ];
+    plugins = {
+      imozuru = "${inputs.plugin-imozuru}";
+      pstack = "${inputs.plugins-pstack}/plugins/pstack";
+      voltagent-research = "${inputs.plugins-voltagent}/categories/10-research-analysis";
+      timeline = "${claude-timeline}";
+      prompt-rail = "${prompt-rail}";
+      md-prompt = "${inputs.plugin-md-prompt}/plugins/md-prompt";
+    };
   };
 }
