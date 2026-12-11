@@ -24,5 +24,6 @@ git と gh の GitHub 認証を、GitHub App の User Access Token（ghtkn）で
 ## Linux の agent
 - Linux のトークンの保存先は agent backend にする（テンプレートが Linux のときだけ `backend: type: agent` を出す）。refresh token による自動更新は agent backend でしか使えない。keyring backend は Secret Service を要するが、導入時の Manjaro（KDE）では Secret Service が動いていなかった
 - agent は systemd user unit `ghtkn-agent`（`dot_config/systemd/user/`）で cage の外に常駐させる。有効化は初回だけ手動で `systemctl --user daemon-reload && systemctl --user enable --now ghtkn-agent`
+- Linux では Device Flow でブラウザを自動で開かない（テンプレートが `open_browser: enable: false` を出す）。表示のない端末では `xdg-open` が w3m などのテキストブラウザを開くため。`ghtkn auth -p <App 名>` でワンタイムコードをクリップボードに入れ、表示された URL を自分で開く
 - agent は起動するたびにロックされた状態で始まる。ログイン後と ghtkn の更新後は、自分の端末で `ghtkn agent unlock --enable-refresh` を実行する。トークンが 7 日使われず消えたときは `ghtkn auth <App 名>` で取り直す
 - socket は `$XDG_RUNTIME_DIR/ghtkn/agent.sock` に置く。`XDG_RUNTIME_DIR` がない端末では ghtkn が `~/.cache` に socket を探しに行くため、`dot_zshenv` で `/run/user/$UID` を補う。cage は `~/.cache` に書き込めるので、socket をそこに置くと偽の socket に差し替えられて unlock のパスフレーズを盗まれうる

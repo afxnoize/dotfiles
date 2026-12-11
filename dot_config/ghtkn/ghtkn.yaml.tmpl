@@ -5,6 +5,8 @@
 {{- /* Refresh tokens need the agent backend; the Windows ghtkn uses the keyring. */ -}}
 {{- if eq .chezmoi.os "linux" -}}
 {{-   $_ := set $config "backend" (dict "type" "agent") -}}
+{{- /* Without a display, xdg-open falls back to a text browser such as w3m. */ -}}
+{{-   $_ := set $config "open_browser" (dict "enable" false) -}}
 {{- end -}}
 {{- /* Accounts that must stay out of this public repository. */ -}}
 {{- $local := joinPath .chezmoi.homeDir ".config" "ghtkn" "apps.local.yaml" -}}
