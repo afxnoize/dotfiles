@@ -259,7 +259,6 @@
     "padding": 0
   },
   "enabledPlugins": {
-    "telegram@claude-plugins-official": true,
     "claude-md-management@anthropic-plugin-directory": true
   },
   "extraKnownMarketplaces": {
