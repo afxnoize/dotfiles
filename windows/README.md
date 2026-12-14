@@ -39,6 +39,20 @@ Windows 環境は、このディレクトリを chezmoi のソースとして独
    chezmoi apply
    ```
 
+## アップデート
+
+構成ファイルの WinGetPackage に書いたパッケージのうち、インストール済みのものを `winget upgrade` で上げる。構成ファイルの外で入れたパッケージは上げない。引数を省くと `configuration.dev.dsc.yaml` を読む。
+
+```powershell
+cd $HOME\repos\github.com\afxnoize\dotfiles\windows
+.\scripts\upgrade.ps1
+.\scripts\upgrade.ps1 -Configuration configuration.dev.dsc.yaml, configuration.personal.dsc.yaml
+```
+
+- 終了コードが 0 でなかったパッケージは、最後に ID と終了コードを並べて出す
+- 構成ファイルには版の指定を書かない。アップデートは手で打つ操作に分けて、`winget configure` を適用し直しても版が上がらないようにする
+- Script リソースでリリースから入れるもの（sops、git-wt、フォントなど）は対象外。構成ファイルの URL と SHA256 を書き換えてから `winget configure` を適用し直す
+
 ## winget にないものの入れ方
 
 winget にないツールとフォントは、構成ファイルの Script リソースから `scripts/release.ps1` の関数を呼んで、リリースから入れる。ダウンロードを SHA256 で検証し、入れたもののハッシュを `%LOCALAPPDATA%\dotfiles\releases` に記録する。構成ファイルのハッシュと記録が違うもの、または本体（`sops.exe`、`nircmd.exe`）がなくなったものだけを入れ直す。
