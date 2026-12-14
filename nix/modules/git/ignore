@@ -2,3 +2,4 @@
 .*-version
 **/.claude/settings.local.json
 .plans/
+.wt/

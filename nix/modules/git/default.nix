@@ -16,6 +16,8 @@ in
         "https://github.com".helper = ghtknHelper;
         "https://gist.github.com".helper = ghtknHelper;
       };
+      # direnv trusts .envrc per path, so each new worktree needs its own allow.
+      wt.hook = "[ -f .envrc ] && direnv allow || true";
     };
 
     # A path literal copies the file into the Nix store, so edits to the working
