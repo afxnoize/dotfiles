@@ -7,6 +7,7 @@ presets:
       - "$XDG_STATE_HOME/claude" # claude locks
       - "$XDG_STATE_HOME/mise/tracked-configs"
       - "$XDG_STATE_HOME/pnpm"
+      - "$XDG_RUNTIME_DIR/pnpm-store-operation-locks-1000" # pnpm store locks
       - "$XDG_STATE_HOME/nvim/shada"
       - "$XDG_STATE_HOME/nvim/logs"
       - "$XDG_STATE_HOME/nvim/undo"
