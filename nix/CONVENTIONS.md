@@ -51,7 +51,7 @@
 - plugin は `plugins.<名前>` にリポジトリのパスを渡す。名前は plugin の `.claude-plugin/plugin.json` の `name` に合わせる。リストで渡すとストアパスのベース名（`xxxx-source`）がディレクトリ名になり、入力を更新するたびに変わる
 - plugin は `configDir/skills/<名前>/` にリンクされるので、`skills` や `dot_config/claude/skills/` と同じ名前にしない
 - mod（`hooks/hooks.json` に `modules` を持つ plugin）は `plugins` に入れず、`home.file."<configDir>/skills/<名前>".source` でディレクトリごとリンクする。`plugins` は中身を 1 つずつリンクした包みを作るため、Claude Code が hooks module をフォルダの外と判定して読み込まない
-- module が `claude` を包んだ package を作るので、`claude-code` は `packages.nix` に入れない（`bin/claude` が衝突する）
+- module が `package` の `claude-code` を `home.packages` に入れるので、`claude-code` は `packages.nix` に入れない（`bin/claude` が衝突する）
 - `settings` と `marketplaces` は使わない。どちらかを設定すると module が `settings.json` を生成し、chezmoi が管理する `dot_config/claude/settings.json` と衝突する
 - 自分の skill は今までどおり `dot_config/claude/skills/` に置く。リポジトリ固有の skill と plugin は、そのリポジトリの `.claude/` で管理する
 
