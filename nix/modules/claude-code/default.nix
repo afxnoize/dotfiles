@@ -44,9 +44,15 @@ in
       imozuru = "${inputs.plugin-imozuru}";
       pstack = "${inputs.plugins-pstack}/plugins/pstack";
       voltagent-research = "${inputs.plugins-voltagent}/categories/10-research-analysis";
-      timeline = "${claude-timeline}";
-      prompt-rail = "${prompt-rail}";
       md-prompt = "${inputs.plugin-md-prompt}/plugins/md-prompt";
     };
+  };
+
+  # Mods are linked whole instead of through `plugins`: home-manager wraps a
+  # plugin in a directory of per-entry symlinks, and Claude Code refuses a
+  # hooks module that resolves outside the plugin directory.
+  home.file = {
+    "${config.programs.claude-code.configDir}/skills/timeline".source = claude-timeline;
+    "${config.programs.claude-code.configDir}/skills/prompt-rail".source = prompt-rail;
   };
 }
