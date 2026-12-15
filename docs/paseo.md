@@ -13,7 +13,10 @@
 - agent は daemon の子プロセスとして動く。daemon の状態や設定は `~/.paseo` に置かれる（`--home` で変えられる）
 - 初回は `paseo onboard` で設定と daemon の起動をまとめて行う。以降は `paseo daemon start`
 - Linux では systemd の user unit（`dot_config/systemd/user/paseo.service`）で daemon を常駐させる。有効化は `systemctl --user enable --now paseo`
-  - unit で `CLAUDE_CONFIG_DIR=%h/.config/claude` を渡す。systemd はログインシェルの環境変数を引き継がないため、渡さないと Paseo が起動する claude は `~/.claude` と `~/.claude.json` を見る。その場合、シェルの claude と認証情報も settings も別になる
+  - unit で `CLAUDE_CONFIG_DIR` と XDG 系の変数を `zshenv` と同じ値で渡す。systemd はログインシェルの環境変数を引き継がず、Paseo は daemon 自身の環境をそのまま agent に渡すため
+    - `CLAUDE_CONFIG_DIR` がないと、Paseo が起動する claude は `~/.claude` と `~/.claude.json` を見る。シェルの claude と認証情報も settings も別になる
+    - XDG 系、`CARGO_HOME`、`GOPATH` は cage の preset（`dot_config/cage/presets.yaml`）が書き込みを許すパスに使う。空だと `/claude` や `/zsh` のような誤ったパスに展開される
+    - preset に変数を足したら、unit にも足す
   - unit を変えたら `systemctl --user daemon-reload` のあと `systemctl --user restart paseo`。動いている agent は全部止まる
 - 状態の確認は `paseo daemon status`。`daemonNode` に daemon を動かしているランタイムが出る
 - `paseo daemon restart` は daemon の worker を再起動する。動いている agent のプロセスは全部止まる。Paseo の agent の中から restart すると、その agent の会話も切れる
@@ -47,6 +50,8 @@ paseo archive <id>             # アーカイブ（論理削除）
 paseo delete <id>              # 削除
 ```
 
+- Paseo が起動する claude は cage の中で動く。`config.json` の `agents.providers.claude.command` を `["cage", "claude"]` にしている。Paseo は argv の後ろに SDK の引数を足して起動する。argv[1] が `claude` なので、cage の `auto-presets` が当たる
+  - ターミナルから起動するほう（`daemon.terminalProfiles` の `claude`）は cage を通さない
 - 新しい agent は `paseo run "タスク"` で起動する。`--provider claude/<model>`、`--cwd`、`--title`、`--new-workspace worktree` などを指定できる
 - 既存の Claude Code のセッションを Paseo に取り込むには `paseo import <セッション ID> --provider claude`
 - `paseo send` の `--behavior` は、人が送るときの既定が `interrupt`。agent が作業中なら今のターンを止めて差し替える。待たせたいときは `queue`、今のターンに合流させたいときは `steer`
