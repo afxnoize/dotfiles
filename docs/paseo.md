@@ -12,6 +12,9 @@
 ## daemon
 - agent は daemon の子プロセスとして動く。daemon の状態や設定は `~/.paseo` に置かれる（`--home` で変えられる）
 - 初回は `paseo onboard` で設定と daemon の起動をまとめて行う。以降は `paseo daemon start`
+- Linux では systemd の user unit（`dot_config/systemd/user/paseo.service`）で daemon を常駐させる。有効化は `systemctl --user enable --now paseo`
+  - unit で `CLAUDE_CONFIG_DIR=%h/.config/claude` を渡す。systemd はログインシェルの環境変数を引き継がないため、渡さないと Paseo が起動する claude は `~/.claude` と `~/.claude.json` を見る。その場合、シェルの claude と認証情報も settings も別になる
+  - unit を変えたら `systemctl --user daemon-reload` のあと `systemctl --user restart paseo`。動いている agent は全部止まる
 - 状態の確認は `paseo daemon status`。`daemonNode` に daemon を動かしているランタイムが出る
 - `paseo daemon restart` は daemon の worker を再起動する。動いている agent のプロセスは全部止まる。Paseo の agent の中から restart すると、その agent の会話も切れる
 - `restart` は supervisor の起動のしかたを引き継ぐ。ランタイムを変えたあとは `paseo daemon stop` してから `paseo daemon start` で起動し直し、`daemonNode` を確かめる

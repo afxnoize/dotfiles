@@ -1,0 +1,16 @@
+[Unit]
+Description=Paseo daemon
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:%h/.local/share/zinit/polaris/bin:%h/.local/share/go/bin:%h/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CLAUDE_CONFIG_DIR=%h/.config/claude
+ExecStart=%h/.nix-profile/bin/paseo daemon run
+KillMode=mixed
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
