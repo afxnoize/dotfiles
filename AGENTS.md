@@ -36,7 +36,15 @@ chezmoi + Nix Home-Manager の二段構成 dotfiles リポジトリ。役割分�
 - subject は短く、句点を付けない
 - body は `git diff --staged` の内容にもとづき、変更点（何を）と動機（なぜ）を網羅的に書く
 
+## Git Rules
+- push はユーザーに頼まれたときだけ、`git push -u origin <branch>` のようにリモートとブランチ名を明示して行う
+- main などの保護ブランチへの push と force push は行わず、コマンドを示してユーザーに任せる
+  - 理由: 公開済みの履歴を書き換えると、手元からは戻せない
+- 小さい変更は main に直接コミットする。PR にする変更は、`git wt` で作った worktree で行う
+  - 理由: メインの checkout にはユーザーの未コミットの変更があり、ブランチの切り替えで巻き込みやすい
+
 ## Gotchas
+- `~/.config/claude/settings.json` への変更は、`/config` やプラグインが書いたものも次の `chezmoi apply` で消える。残すものは `dot_config/claude/settings.json` に書く
 - Nix ビルドには `--impure` が必須（`builtins.getEnv` で環境変数を参照するため）
 - `chezmoi apply` で `.zshrc` が変わると、`.chezmoiscripts/` の script が `zcompile` し直す
 - `.chezmoiignore` でOS別に管理対象を分岐しているため、ファイル追加時は対象OSを確認すること

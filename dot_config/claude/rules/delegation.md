@@ -5,7 +5,7 @@
 依存のないツール呼び出しは同一メッセージにまとめて並列実行する。
 
 ## モデルルーティング
-探索・grep・単純確認は Explore に任せる（model は `agents/Explore.md` の frontmatter で固定している）。
+委譲すると決めた探索・grep・単純確認は Explore に任せる（model は `agents/Explore.md` の frontmatter で固定している）。
 それ以外で Agent ツールを直接呼ぶときは task 性質で model を選ぶ（能力とコストの釣り合いを取るため）:
 - 計画の曖昧さレビュー → haiku
 - 実装・リファクタ・調査 → sonnet
