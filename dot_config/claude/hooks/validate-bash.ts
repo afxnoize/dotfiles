@@ -237,7 +237,7 @@ function checkCheckout(args: string[], dir: string | null, ctx: Context): Decisi
   return isWholeTree(arg, dir) || (dir !== null && ctx.isCheckoutFile(dir, arg)) ? msg : null;
 }
 
-function checkGit(argv: string[], ctx: Context, state: State, depth: number): Decision | null {
+function checkGit(argv: string[], ctx: Context, state: State): Decision | null {
   const call = parseGit(argv);
   const { sub, args } = call;
   const dir = resolveDir(call, state);
@@ -299,19 +299,35 @@ function checkGit(argv: string[], ctx: Context, state: State, depth: number): De
         ? deny("git branch -D is blocked. Ask the user before force-deleting branches.")
         : null;
     }
-    default: {
-      if (sub === null) return null;
-      const alias = call.aliases.get(sub) ?? ctx.gitAlias(dir ?? ctx.cwd, sub);
-      if (!alias) return null;
-      if (depth >= MAX_ALIAS_DEPTH) return ask("The git alias is nested too deeply to check. Proceed?");
-      // `!CMD` is a shell command; any other value is a git command line. Global
-      // options before the alias (`-C DIR`) still apply.
-      const global = argv.slice(1, argv.length - args.length - 1);
-      if (alias.startsWith("!")) return evaluateIn(alias.slice(1), ctx, state, depth + 1);
-      const words = invocations(`git ${alias}`)[0] ?? ["git"];
-      return checkGit(["git", ...global, ...words.slice(1), ...args], ctx, state, depth + 1);
+    case "config": {
+      // `git config alias.NAME VALUE` writes, without the value it reads.
+      const i = args.findIndex((t) => /^alias\./i.test(t));
+      const writes = i >= 0 && args[i + 1] !== undefined && args[0] !== "get" && !hasLong(args, "--get");
+      return writes ? ask("A git alias can hide a blocked command from this check. Proceed?") : null;
     }
+    default:
+      return null;
   }
+}
+
+/** A git command line with its alias replaced, or the shell command of a `!` alias. */
+type Unaliased = { argv: string[] } | { shell: string };
+
+function unalias(argv: string[], ctx: Context, state: State): Unaliased {
+  let current = argv;
+  for (let n = 0; n < MAX_ALIAS_DEPTH; n++) {
+    const call = parseGit(current);
+    if (call.sub === null || isDynamic(call.sub)) break;
+    const dir = resolveDir(call, state) ?? ctx.cwd;
+    const alias = call.aliases.get(call.sub) ?? ctx.gitAlias(dir, call.sub);
+    if (!alias) break;
+    if (alias.startsWith("!")) return { shell: alias.slice(1) };
+    // Global options before the alias (`-C DIR`) still apply.
+    const global = current.slice(1, current.length - call.args.length - 1);
+    const words = invocations(`git ${alias}`)[0] ?? ["git"];
+    current = ["git", ...global, ...words.slice(1), ...call.args];
+  }
+  return { argv: current };
 }
 
 // Updates state for a command that moves to another directory or branch.
@@ -325,6 +341,8 @@ function track(argv: string[], state: State): void {
     state.head = undefined;
   } else if (name === "git") {
     const { sub, args, dirs } = parseGit(argv);
+    // git-wt can move the shell into the worktree it opens.
+    if (sub === "wt") state.dir = null;
     if (sub !== "switch" && sub !== "checkout") return;
     // `switch -c NAME` / `checkout -b NAME` (or -C / -B) make a branch whose name is
     // known. Any other switch, or one in another directory, is not followed.
@@ -423,7 +441,8 @@ function evaluateIn(cmd: string, ctx: Context, start: State, depth: number): Dec
   // GIT_DIR and friends pick the repository, whatever the directory is.
   if (/\bGIT_(DIR|WORK_TREE|COMMON_DIR)\b/.test(cmd)) state.dir = null;
   let moved = false;
-  for (const argv of invocations(cmd)) {
+  for (const found of invocations(cmd)) {
+    let argv = found;
     if (argv[0] === UNVERIFIABLE) {
       pending ??= ask(`${argv[1]}, so it cannot be checked. Proceed?`);
       continue;
@@ -434,9 +453,22 @@ function evaluateIn(cmd: string, ctx: Context, start: State, depth: number): Dec
     if (moved && name === "git" && state.dir !== null && hasScopes(cmd)) {
       if (startDirIsRiskier(ctx, start, state)) state.dir = null;
     }
+    if (name === "git") {
+      const real = unalias(argv, ctx, state);
+      if ("shell" in real) {
+        const inner =
+          depth < MAX_ALIAS_DEPTH
+            ? evaluateIn(real.shell, ctx, state, depth + 1)
+            : ask("The git alias is nested too deeply to check. Proceed?");
+        if (inner?.decision === "deny") return inner;
+        pending ??= inner;
+        continue;
+      }
+      argv = real.argv;
+    }
     const result =
       name === "git"
-        ? checkGit(argv, ctx, state, depth)
+        ? checkGit(argv, ctx, state)
         : name === "gh"
           ? checkGh(argv)
           : checkRead(argv, ctx, state);

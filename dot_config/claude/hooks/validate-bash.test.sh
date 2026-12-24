@@ -20,6 +20,7 @@ git init -q -b feat/x "$WORK/on-feature"
 git -C "$WORK/on-feature" config alias.a add
 git -C "$WORK/on-feature" config alias.b branch
 git -C "$WORK/on-feature" config alias.aa a
+git -C "$WORK/on-feature" config alias.sw switch
 git -C "$WORK/on-feature" config alias.up '!git push origin main'
 touch "$WORK/on-feature/a.txt"
 mkdir "$WORK/on-feature/sub"
@@ -402,6 +403,12 @@ assert_deny "alias の alias も展開する"              "git aa ." "$F"
 assert_deny "alias b=branch 経由の -D を拒否する"    "git b -D x" "$F"
 assert_deny "シェル alias の中の push を拒否する"    "git up" "$F"
 assert_deny "-c alias のシェル alias も拒否する"     "git -c alias.x='!git push origin main' x"
+assert_ask  "alias sw=switch の後の push HEAD は確認する" "git sw main && git push origin HEAD" "$F"
+assert_ask  "-c alias の switch の後も確認する"      "git -c alias.s=switch s main && git push origin HEAD" "$F"
+assert_deny "alias sw=switch の -f を拒否する"       "git sw -f main" "$F"
+assert_ask  "git wt の後の push HEAD は確認する"     "git wt feat/y && git push origin HEAD" "$F"
+assert_ask  "alias の登録は確認する"                 "git config alias.zz 'push origin main' && git zz" "$F"
+assert_pass "alias の参照は許可する"                 "git config --get alias.a; git config alias.a" "$F"
 assert_pass "alias a=add のファイル指定は許可する"   "git a a.txt" "$F"
 
 echo ""
