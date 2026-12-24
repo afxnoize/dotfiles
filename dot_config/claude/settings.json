@@ -44,13 +44,20 @@
       "Bash(curl * | bash*)",
       "Bash(wget * | sh*)",
       "Bash(wget * | bash*)",
-      "Read(./.env)",
       "Read(./.env.*)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
       "Read(~/.config/sops/**)",
       "Read(~/.claude.json)",
-      "Read(~/.config/claude/.claude.json)"
+      "Read(~/.config/claude/.claude.json)",
+      "Read(**/.env)",
+      "Read(~/.config/claude/.credentials.json)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Read(~/.config/b2/**)",
+      "Read(~/.config/kopia/**)",
+      "Read(~/.config/cloudflare/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.gnupg/**)"
     ],
     "defaultMode": "auto"
   },
@@ -283,6 +290,5 @@
   },
   "viewMode": "focus",
   "language": "japanese",
-  "advisorModel": "fable",
   "tui": "fullscreen"
 }
