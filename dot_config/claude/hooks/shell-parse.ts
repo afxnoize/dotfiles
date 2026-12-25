@@ -15,6 +15,7 @@ export type Argv = string[];
 const MAX_DEPTH = 8;
 const MAX_LEX_DEPTH = 40;
 const MAX_ARGVS = 2000;
+const MAX_ARITHMETIC = 2000; // characters; keeps repeated unclosed `((` linear
 
 /**
  * argv[0] of the synthetic entry invocations() emits for code it cannot read
@@ -37,6 +38,10 @@ const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 const KEYWORDS = new Set([
   "!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done", "while", "until",
   "coproc",
+]);
+// Words that open a construct whose body may run zero or many times.
+const BLOCKS = new Set([
+  "!", "{", "if", "while", "until", "for", "case", "select", "function", "repeat", "coproc",
 ]);
 // A leading `NAME=value` word: NAME, optionally indexed (`a[1]=`) or appending
 // (`PATH+=`). Only the part up to `=` is matched; the value is not looked at.
@@ -104,8 +109,26 @@ function decodeAnsiC(body: string): string {
   );
 }
 
+/** A shell process: a `cd` in it does not outlive it. */
+export interface Scope {
+  parent: Scope | null;
+  /** The command piped into the whole subshell. */
+  pipedFrom?: Command;
+}
+
+/** Where a command stands, which tells whether its effects reach later commands. */
+export interface Position {
+  scope: Scope;
+  /** What joins it to the command before it. */
+  op: ";" | "&&" | "||";
+  /** In a pipeline or in the background: its effects may be lost. */
+  detached: boolean;
+  /** Inside or after an `if`, a loop, a function body and the like. */
+  inBlock: boolean;
+}
+
 /** One simple command as lexed, before wrappers and `sh -c` are followed. */
-interface Command {
+interface Command extends Position {
   argv: Argv;
   /** The command whose stdout is piped into this one. */
   pipedFrom?: Command;
@@ -113,7 +136,11 @@ interface Command {
   writes: string[];
 }
 
-const unreadable = (reason: string): Command => ({ argv: [UNVERIFIABLE, reason], writes: [] });
+let scope: Scope = { parent: null }; // of the script being lexed
+
+const unreadable = (reason: string): Command => ({
+  argv: [UNVERIFIABLE, reason], writes: [], scope, op: ";", detached: false, inBlock: false,
+});
 const UNTERMINATED = "the command has an unterminated quote or heredoc";
 
 interface Heredoc {
@@ -259,7 +286,8 @@ function readHeredocs(src: string, start: number, pending: Heredoc[], out: Comma
 function arithmeticEnd(src: string, start: number): number | null {
   let depth = 0;
   let innerClose = -1;
-  for (let j = start; j < src.length; j++) {
+  const limit = Math.min(src.length, start + MAX_ARITHMETIC);
+  for (let j = start; j < limit; j++) {
     if (src[j] === "(") {
       depth++;
     } else if (src[j] === ")") {
@@ -275,16 +303,26 @@ let lexDepth = 0;
 
 // Lexes src from `start`, pushing each simple command's words to `out`.
 // Returns the index after the closing `)` when closeOnParen, else src.length.
-// Nested substitutions recurse, so the depth is capped.
-function lexScript(src: string, start: number, out: Command[], closeOnParen: boolean): number {
+// Nested substitutions recurse, so the depth is capped. Each runs in a scope of its own
+// unless `own` is given.
+function lexScript(
+  src: string,
+  start: number,
+  out: Command[],
+  closeOnParen: boolean,
+  own: Scope = { parent: scope }
+): number {
   if (lexDepth >= MAX_LEX_DEPTH) {
     out.push(unreadable("command nesting is too deep to check"));
     return src.length;
   }
   lexDepth++;
+  const outer = scope;
+  scope = own;
   try {
     return lexScriptBody(src, start, out, closeOnParen);
   } finally {
+    scope = outer;
     lexDepth--;
   }
 }
@@ -297,7 +335,11 @@ function lexScriptBody(src: string, start: number, out: Command[], closeOnParen:
   let redirect: "none" | "write" | "other" = "none"; // what the next word is, if a target
   let writes: string[] = [];
   let pipedFrom: Command | undefined;
-  let parenDepth = 0;
+  let op: Position["op"] = ";";
+  let joined = false; // right after `&&`, `||` or `|`, where a newline ends nothing
+  const blocks = new WeakSet<Scope>(); // scopes in which a block has opened
+  let list: Command[] = []; // the `a && b | c` list being read, for a trailing `&`
+  const base = scope;
   const heredocs: Heredoc[] = [];
 
   const endWord = () => {
@@ -309,11 +351,22 @@ function lexScriptBody(src: string, start: number, out: Command[], closeOnParen:
     word = "";
     inWord = false;
   };
-  const endCmd = (pipes = false) => {
+  const endCmd = (next: Position["op"] | "|" | "&" = ";") => {
     endWord();
-    const cmd = argv.length ? { argv, pipedFrom, writes } : undefined;
-    if (cmd) out.push(cmd);
-    pipedFrom = pipes ? cmd : undefined;
+    let cmd: Command | undefined;
+    if (argv.length) {
+      if (BLOCKS.has(argv[0])) blocks.add(scope);
+      const detached = pipedFrom !== undefined || next === "|";
+      cmd = { argv, pipedFrom, writes, scope, op, detached, inBlock: blocks.has(scope) };
+      out.push(cmd);
+      list.push(cmd);
+    }
+    if (next === "&") for (const c of list) c.detached = true;
+    if (next === ";" || next === "&") list = [];
+    // After `(...) |` the last command of the subshell stands for it.
+    pipedFrom = next === "|" ? (cmd ?? out.at(-1)) : undefined;
+    op = next === "&&" || next === "||" ? next : ";";
+    joined = next !== ";" && next !== "&";
     argv = [];
     writes = [];
     redirect = "none";
@@ -401,14 +454,16 @@ function lexScriptBody(src: string, start: number, out: Command[], closeOnParen:
       continue;
     }
     if (c === "(") {
-      endCmd();
-      parenDepth++;
+      if (inWord || argv.length) endCmd();
+      scope = { parent: scope, pipedFrom };
+      pipedFrom = undefined;
+      joined = false;
       i++;
       continue;
     }
     if (c === ")") {
       endCmd();
-      if (parenDepth > 0) parenDepth--;
+      if (scope !== base) scope = scope.parent!;
       else if (closeOnParen) return i + 1;
       i++;
       continue;
@@ -466,18 +521,18 @@ function lexScriptBody(src: string, start: number, out: Command[], closeOnParen:
       continue;
     }
     if (c === "\n") {
-      endCmd();
+      if (!joined || inWord || argv.length) endCmd();
       i++;
       if (heredocs.length) i = readHeredocs(src, i, heredocs, out);
       continue;
     }
-    if (c === "|" && n === "|") {
-      endCmd();
+    if ((c === "|" || c === "&") && n === c) {
+      endCmd(c === "|" ? "||" : "&&");
       i += 2;
       continue;
     }
     if (c === ";" || c === "|" || c === "&") {
-      endCmd(c === "|");
+      endCmd(c);
       i++;
       if (c === "|" && n === "&") i++; // `|&` pipes stderr too
       continue;
@@ -547,19 +602,54 @@ function shellInvocation(argv: Argv): ShellInvocation {
   return /^([<=]\(|\/dev\/(stdin|fd\/))/.test(argv[i]) ? { kind: "generated" } : { kind: "file" };
 }
 
-function unverifiable(reason: string, out: Argv[]): void {
-  if (out.length < MAX_ARGVS) out.push([UNVERIFIABLE, reason]);
+/** A command that would run, and where it stands in the command line. */
+export interface Invocation {
+  argv: Argv;
+  at: Position;
+  /**
+   * False for the tail of a wrapper's arguments that is not the command it runs, as far
+   * as we can tell: `diff .env` in `rtk git diff .env`.
+   */
+  direct: boolean;
 }
 
-// A shell lives in a bin dir; a path like `dot_config/zsh` or `/home/u/.config/zsh`
-// is just a directory argument. A bare name (`zsh`) counts, and so does a path that
-// ends in `/bin/NAME` or `/sbin/NAME` (`/usr/bin/zsh`); NAME may not contain another `/`.
-function looksLikeShellPath(p: string): boolean {
-  return !p.includes("/") || /\/s?bin\/[^/]+$/.test(p);
+function unverifiable(reason: string, out: Invocation[], at: Position): void {
+  if (out.length < MAX_ARGVS) out.push({ argv: [UNVERIFIABLE, reason], at, direct: true });
+}
+
+// Options of a wrapper that take the next word, as short letters.
+const WRAPPER_VALUE_OPTS: Record<string, string> = {
+  sudo: "ughpCTrtDR", doas: "uC", env: "uC", nice: "n", ionice: "cnpPu", timeout: "ks",
+  stdbuf: "ioe", xargs: "aEIdLnPs", watch: "n", flock: "wE", exec: "a", time: "fo",
+};
+// Words a wrapper takes before the command: `timeout 5 CMD`, `direnv exec DIR CMD`.
+const WRAPPER_OPERANDS: Record<string, number> = {
+  timeout: 1, flock: 1, taskset: 1, chrt: 1, repeat: 1, direnv: 2,
+};
+
+/** Index of the command that a wrapper runs, or -1 when there is none. */
+function wrappedIndex(a: Argv): number {
+  const name = basename(a[0]);
+  if (name === "command" && /^-[vV]/.test(a[1] ?? "")) return -1; // only looks it up
+  const end = a.indexOf("--");
+  if (end > 0 && (name === "mise" || name === "cage" || name === "direnv")) return end + 1;
+  let operands = WRAPPER_OPERANDS[name] ?? 0;
+  for (let i = 1; i < a.length; i++) {
+    const t = a[i];
+    if (t === "--") return i + 1;
+    if (t.startsWith("-")) {
+      if (t.length === 2 && WRAPPER_VALUE_OPTS[name]?.includes(t[1])) i++;
+    } else if (name === "rtk" && t === "proxy") {
+      continue;
+    } else if (!ENV_ASSIGN.test(t) && operands-- <= 0) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // `env -S 'git push'` splits its value into a command, and the words after it follow.
-function expandEnvSplit(argv: Argv, depth: number, out: Argv[], seen: Set<string>): void {
+function expandEnvSplit(argv: Argv, depth: number, out: Invocation[], at: Position): void {
   for (let i = 1; i < argv.length; i++) {
     // Group 1 is the value when it is attached: `--split-string=VALUE`, or `-SVALUE`
     // with other short flags allowed before the S (`-iSVALUE`).
@@ -567,8 +657,8 @@ function expandEnvSplit(argv: Argv, depth: number, out: Argv[], seen: Set<string
     if (!m) continue;
     const rest = m[1] ? [m[1], ...argv.slice(i + 1)] : argv.slice(i + 1);
     const script = rest.join(" ");
-    if (isDynamic(script)) unverifiable("env -S runs a command built at runtime", out);
-    collect(restore(script), depth + 1, out, seen, true);
+    if (isDynamic(script)) unverifiable("env -S runs a command built at runtime", out, at);
+    collect(restore(script), depth + 1, out, true, at.scope);
     return;
   }
 }
@@ -581,24 +671,36 @@ const INTERPRETERS: Array<[RegExp, string]> = [
   [/^(node|bun|deno|perl|ruby|php)$/, "eEpr"],
 ];
 
+// Options of those and of shells that take the next word.
+const PROGRAM_VALUE_OPTS = new Set(["-W", "-X", "-o", "-O", "+o", "+O"]);
+
+const isGenerated = (word: string) => /^[<=]\(/.test(word);
+// A substitution that calls curl or wget: `$(` or a backtick, then the name as a word.
+const fetchesInline = (word: string) => /(\$\(|`).*\b(curl|wget)\b/s.test(word);
+
 /**
  * What an interpreter or shell runs: a file, "-" for stdin, or null when argv is not
  * an interpreter or has its program inline.
  */
 function programOf(argv: Argv): string | null {
   const name = basename(argv[0]);
-  if (name === "source" || name === ".") return argv[1] ?? null;
-  const isShell = SHELLS.has(name);
+  const isSource = name === "source" || name === ".";
+  const isShell = SHELLS.has(name) || isSource;
   const inline = isShell ? "c" : INTERPRETERS.find(([re]) => re.test(name))?.[1];
   if (inline === undefined) return argv[0];
-  for (const t of argv.slice(1)) {
-    if (t === "-") return "-";
+  for (let i = 1; i < argv.length; i++) {
+    const t = argv[i];
+    if (t === "-" || /^\/dev\/(stdin|fd\/0)$/.test(t)) return "-";
+    if (PROGRAM_VALUE_OPTS.has(t)) {
+      i++;
+      continue;
+    }
     if (t === "run" && !isShell) continue; // bun run FILE, deno run FILE
     if (/^--(eval|print|version|help)\b/.test(t)) return null;
     if (!t.startsWith("-")) return t;
     if (!t.startsWith("--") && [...inline].some((c) => t.includes(c))) return null;
   }
-  return "-";
+  return isSource ? null : "-";
 }
 
 /** Files a curl / wget invocation saves to. */
@@ -632,16 +734,13 @@ function downloadTargets(argv: Argv): string[] {
   return files.filter((f) => f !== "-"); // `-O -` writes to stdout
 }
 
-const samePath = (a: string, b: string) => a.replace(/^\.\//, "") === b.replace(/^\.\//, "");
-
 const FIND_EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
 
 /**
  * Adds the invocation `argv` starts, and those it runs in turn (the wrapped
  * command, the script of `sh -c` / `eval`).
  *
- * suffix: argv is the tail of a wrapper's arguments, which may be option values or
- * plain paths rather than a command.
+ * direct: see Invocation.
  * nested: argv comes from a script that `sh -c` / `eval` was given. Its text is
  * known, but a command name built at runtime in it (`sh -c '"$@"' _ git push`) is
  * as unreadable as a script built at runtime.
@@ -649,114 +748,134 @@ const FIND_EXEC = new Set(["-exec", "-execdir", "-ok", "-okdir"]);
 function expand(
   argv: Argv,
   depth: number,
-  out: Argv[],
+  out: Invocation[],
   seen: Set<string>,
   nested: boolean,
-  suffix: boolean
+  direct: boolean,
+  at: Position
 ): void {
   if (out.length >= MAX_ARGVS) return;
   if (depth > MAX_DEPTH) {
-    unverifiable("command nesting is too deep to check", out);
+    unverifiable("command nesting is too deep to check", out, at);
     return;
   }
   let a = stripPrefix(argv);
   if (a.length === 0) return;
   // zsh expands `=git` to the path of git
   if (a[0].length > 1 && a[0].startsWith("=")) a = [a[0].slice(1), ...a.slice(1)];
-  const key = (nested ? "n" : "t") + "\0" + a.join("\0");
+  const key = (direct ? "d" : "s") + (nested ? "n" : "t") + "\0" + a.join("\0");
   if (seen.has(key)) return;
   seen.add(key);
-  out.push(a);
+  out.push({ argv: a, at, direct });
   // zsh short forms run a command right after a condition or a brace, with no
   // separator: `if [[ -n x ]] git push`, `if [[ -n x ]] { git push }`.
   a.forEach((t, i) => {
     if (i > 0 && (t === "]]" || t === "{" || t === "}")) {
-      expand(a.slice(i + 1), depth + 1, out, seen, nested, true);
+      expand(a.slice(i + 1), depth + 1, out, seen, nested, true, at);
     }
   });
   if (nested && isDynamic(a[0])) {
-    unverifiable("a nested shell script runs a command built at runtime", out);
+    unverifiable("a nested shell script runs a command built at runtime", out, at);
   }
   const name = basename(a[0]);
   if (WRAPPERS.has(name)) {
-    if (name === "env") expandEnvSplit(a, depth, out, seen);
-    for (let i = 1; i < a.length; i++) expand(a.slice(i), depth + 1, out, seen, nested, true);
+    if (name === "env" && direct) expandEnvSplit(a, depth, out, at);
+    const command = direct ? wrappedIndex(a) : -1;
+    for (let i = 1; i < a.length; i++) {
+      expand(a.slice(i), depth + 1, out, seen, nested, i === command, at);
+    }
   } else if (name === "find") {
     for (let i = 1; i < a.length; i++) {
       if (!FIND_EXEC.has(a[i])) continue;
       const stop = a.findIndex((t, k) => k > i && (t === ";" || t === "+"));
-      expand(a.slice(i + 1, stop < 0 ? undefined : stop), depth + 1, out, seen, nested, true);
+      expand(a.slice(i + 1, stop < 0 ? undefined : stop), depth + 1, out, seen, nested, true, at);
     }
-  } else if (SHELLS.has(name) && !(suffix && !looksLikeShellPath(a[0]))) {
+  } else if (SHELLS.has(name)) {
     const sh = shellInvocation(a);
     if (sh.kind === "script") {
-      if (isDynamic(sh.script)) unverifiable(`${name} -c runs a script built at runtime`, out);
-      collect(restore(sh.script), depth + 1, out, seen, true);
-    } else if (sh.kind === "stdin") {
-      unverifiable(`${name} reads its script from stdin`, out);
-    } else if (sh.kind === "generated") {
-      unverifiable(`${name} runs a script that is generated at runtime`, out);
+      if (isDynamic(sh.script)) unverifiable(`${name} -c runs a script built at runtime`, out, at);
+      collect(restore(sh.script), depth + 1, out, true, { parent: at.scope });
+    } else if (direct && sh.kind === "stdin") {
+      unverifiable(`${name} reads its script from stdin`, out, at);
+    } else if (direct && sh.kind === "generated") {
+      unverifiable(`${name} runs a script that is generated at runtime`, out, at);
     }
   } else if (name === "eval") {
     const script = a.slice(1).join(" ");
-    if (isDynamic(script)) unverifiable("eval runs a script built at runtime", out);
-    collect(restore(script), depth + 1, out, seen, true);
+    if (isDynamic(script)) unverifiable("eval runs a script built at runtime", out, at);
+    collect(restore(script), depth + 1, out, true, at.scope);
   } else if (name === "source" || name === ".") {
     if (a.slice(1).some((t) => /^[<=]\(/.test(t) || isDynamic(t))) {
-      unverifiable(`${name} loads a script that is generated at runtime`, out);
+      unverifiable(`${name} loads a script that is generated at runtime`, out, at);
     }
   }
 }
 
-function collect(
-  src: string,
-  depth: number,
-  out: Argv[],
-  seen: Set<string>,
-  nested: boolean
-): void {
+// Lexes src in the scope `own` and adds the invocations of its commands.
+function collect(src: string, depth: number, out: Invocation[], nested: boolean, own: Scope): void {
   if (depth > MAX_DEPTH) {
-    unverifiable("command nesting is too deep to check", out);
+    unverifiable("command nesting is too deep to check", out, { ...unreadable(""), scope: own });
     return;
   }
   const cmds: Command[] = [];
-  lexScript(src, 0, cmds, false);
-  const downloaded: string[] = [];
+  lexScript(src, 0, cmds, false, own);
+  const downloaded = new Set<string>(); // base names, so that `-P DIR` and `cd` do not matter
   for (const c of cmds) {
-    expand(c.argv, depth, out, seen, nested, false);
+    const first = out.length;
+    expand(c.argv, depth, out, new Set(), nested, true, c);
 
-    // Expanded again on its own, because `seen` drops an argv that ran before.
-    const runs: Argv[] = [];
-    expand(c.argv, depth, runs, new Set(), nested, false);
-    const programs = runs.map(programOf);
-    if (programs.some((p) => p !== null && downloaded.some((f) => samePath(f, p)))) {
-      unverifiable("the command runs a file it downloaded", out);
+    const runs = out.slice(first).filter((r) => r.direct && r.argv[0] !== UNVERIFIABLE);
+    const fetched = pipesDownload(c);
+    for (const { argv } of runs) {
+      const name = basename(argv[0]);
+      const program = programOf(argv);
+      if (program === null) {
+        if (argv.some(fetchesInline)) unverifiable(`${name} runs downloaded code`, out, c);
+      } else if (program === "-") {
+        if (fetched) unverifiable("an interpreter runs downloaded code from stdin", out, c);
+      } else if (isGenerated(program)) {
+        unverifiable(`${name} runs a script that is generated at runtime`, out, c);
+      } else if (downloaded.has(basename(program))) {
+        unverifiable("the command runs a file it downloaded", out, c);
+      }
     }
-    if (pipesDownload(c) && programs.includes("-")) {
-      unverifiable("an interpreter runs downloaded code from stdin", out);
+    const files = runs.flatMap((r) => downloadTargets(r.argv));
+    if (fetched || runs.some((r) => DOWNLOADERS.has(basename(r.argv[0])))) files.push(...c.writes);
+    if (fetched) {
+      const tee = runs.find((r) => basename(r.argv[0]) === "tee");
+      files.push(...(tee?.argv.slice(1).filter((t) => !t.startsWith("-")) ?? []));
     }
-    downloaded.push(...runs.flatMap(downloadTargets));
-    if (runs.some((a) => DOWNLOADERS.has(basename(a[0])))) downloaded.push(...c.writes);
+    for (const f of files) downloaded.add(basename(f));
   }
 }
 
 function pipesDownload(c: Command): boolean {
-  for (let up = c.pipedFrom; up; up = up.pipedFrom) {
-    if (up.argv.some((t) => DOWNLOADERS.has(basename(t)))) return true;
-  }
-  return false;
+  let up = c.pipedFrom;
+  for (let s: Scope | null = c.scope; !up && s; s = s.parent) up = s.pipedFrom;
+  if (!up) return false;
+  return up.argv.some((t) => DOWNLOADERS.has(basename(t))) || pipesDownload(up);
 }
 
 /**
- * Every command invocation (argv) in a shell command string: all simple
+ * Every command invocation in a shell command string, in order: all simple
  * commands, those inside `$(...)`, backticks, subshells and `sh -c` / `eval`
  * strings, and the command behind env assignments and wrappers like sudo.
  * Code that cannot be read statically (a script built at runtime, one piped
  * into a shell, an unterminated quote, too-deep nesting) shows up as [UNVERIFIABLE, reason].
  * Never throws for ordinary input; unparseable input degrades to fewer results.
  */
+export function positioned(src: string): Invocation[] {
+  const out: Invocation[] = [];
+  const own: Scope = { parent: null };
+  collect(src, 0, out, false, own);
+  if (out.length >= MAX_ARGVS) {
+    const at: Position = { scope: own, op: ";", detached: false, inBlock: false };
+    out.push({ argv: [UNVERIFIABLE, "the command line is too long to check"], at, direct: true });
+  }
+  return out.map((r) => ({ ...r, argv: r.argv.map(restore) }));
+}
+
+/** The argv of each invocation, for rules that do not depend on the position. */
 export function invocations(src: string): Argv[] {
-  const out: Argv[] = [];
-  collect(src, 0, out, new Set(), false);
-  return out.map((a) => a.map(restore));
+  return positioned(src).map((r) => r.argv);
 }
