@@ -70,12 +70,12 @@ properties:
         TestScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub\Taskbar'
-          Test-Release -Name BatteryHubTaskbar -Sha256 '4811d1e57d9bffd8d441d4faaa965d31e121ee7df2cdec000afded9c703fd1cd' -Require (Join-Path $dir 'batteryhub-taskbar.exe')
+          Test-Release -Name BatteryHubTaskbar -Sha256 '4d7fee280aea747377e09b38e91611094b10d156320192711f8609374b6095c1' -Require (Join-Path $dir 'batteryhub-taskbar.exe')
         SetScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub\Taskbar'
-          Install-Release -Name BatteryHubTaskbar -Sha256 '4811d1e57d9bffd8d441d4faaa965d31e121ee7df2cdec000afded9c703fd1cd' -Dir $dir -InstallArgs '/install /S /nolaunch' -Require (Join-Path $dir 'batteryhub-taskbar.exe') `
-            -Url 'https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v2.8/BatteryHub-Taskbar-Setup-v2.8.exe'
+          Install-Release -Name BatteryHubTaskbar -Sha256 '4d7fee280aea747377e09b38e91611094b10d156320192711f8609374b6095c1' -Dir $dir -InstallArgs '/install /S /nolaunch' -Require (Join-Path $dir 'batteryhub-taskbar.exe') `
+            -Url 'https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v2.9/BatteryHub-Taskbar-Setup-v2.9.exe'
 
     # Tablacus Explorer is not in the winget repository, so fetch the zip from the GitHub release.
     # The zip is portable: settings live in config\ next to TE64.exe and survive upgrades,
@@ -93,14 +93,14 @@ properties:
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
           $dir = Get-TablacusDir
-          Test-Release -Name TablacusExplorer -Sha256 '0f1f2a08174b27e3997642d187d25225f537d65d3d42695294e370e67a0dcc42' -Require (Join-Path $dir 'TE64.exe'), (Get-TablacusShortcutPath)
+          Test-Release -Name TablacusExplorer -Sha256 '49da8ce77a4adbab11c08eebfc68353db3862268c07782c8badd27e92218784c' -Require (Join-Path $dir 'TE64.exe'), (Get-TablacusShortcutPath)
         SetScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\tablacus.ps1')))
           $dir = Get-TablacusDir
           Assert-TablacusClosed $dir
-          Install-Release -Name TablacusExplorer -Sha256 '0f1f2a08174b27e3997642d187d25225f537d65d3d42695294e370e67a0dcc42' -Dir $dir -Extract '*' -KeepTree -Require (Join-Path $dir 'TE64.exe') `
-            -Url 'https://github.com/tablacus/TablacusExplorer/releases/download/26.10.13/te261013.zip'
+          Install-Release -Name TablacusExplorer -Sha256 '49da8ce77a4adbab11c08eebfc68353db3862268c07782c8badd27e92218784c' -Dir $dir -Extract '*' -KeepTree -Require (Join-Path $dir 'TE64.exe') `
+            -Url 'https://github.com/tablacus/TablacusExplorer/releases/download/26.12.20/te261220.zip'
           Install-TablacusShortcut $dir
 
     # Add-ons from the Tablacus Explorer add-on site, pinned in scripts\tablacus.ps1.
