@@ -340,6 +340,7 @@ function lexScriptBody(src: string, start: number, out: Command[], closeOnParen:
   const blocks = new WeakSet<Scope>(); // scopes in which a block has opened
   let list: Command[] = []; // the `a && b | c` list being read, for a trailing `&`
   const base = scope;
+  const cases: Scope[] = []; // where a `case` is open: there, `)` ends a pattern
   const heredocs: Heredoc[] = [];
 
   const endWord = () => {
@@ -356,6 +357,8 @@ function lexScriptBody(src: string, start: number, out: Command[], closeOnParen:
     let cmd: Command | undefined;
     if (argv.length) {
       if (BLOCKS.has(argv[0])) blocks.add(scope);
+      if (argv[0] === "case") cases.push(scope);
+      if (argv[0] === "esac") cases.pop();
       const detached = pipedFrom !== undefined || next === "|";
       cmd = { argv, pipedFrom, writes, scope, op, detached, inBlock: blocks.has(scope) };
       out.push(cmd);
@@ -462,6 +465,16 @@ function lexScriptBody(src: string, start: number, out: Command[], closeOnParen:
       continue;
     }
     if (c === ")") {
+      endWord();
+      const inCase = argv[0] === "case" || (cases.at(-1) === scope && argv[0] !== "esac");
+      if (inCase && argv.length) {
+        // The words are `case WORD in PATTERN` or `PATTERN`, not a command.
+        if (argv[0] === "case") endCmd();
+        argv = [];
+        pipedFrom = undefined;
+        i++;
+        continue;
+      }
       endCmd();
       if (scope !== base) scope = scope.parent!;
       else if (closeOnParen) return i + 1;
@@ -627,19 +640,34 @@ const WRAPPER_OPERANDS: Record<string, number> = {
   timeout: 1, flock: 1, taskset: 1, chrt: 1, repeat: 1, direnv: 2,
 };
 
-/** Index of the command that a wrapper runs, or -1 when there is none. */
-function wrappedIndex(a: Argv): number {
+// rtk subcommands that run the words after them.
+const RTK_RUNNERS = new Set(["proxy", "err", "test", "summary", "run", "bypass"]);
+const ANYWHERE = "anywhere";
+
+/**
+ * Index of the command that a wrapper runs, -1 when there is none, or ANYWHERE when an
+ * option leaves open which word that is.
+ */
+function wrappedIndex(a: Argv): number | typeof ANYWHERE {
   const name = basename(a[0]);
   if (name === "command" && /^-[vV]/.test(a[1] ?? "")) return -1; // only looks it up
-  const end = a.indexOf("--");
-  if (end > 0 && (name === "mise" || name === "cage" || name === "direnv")) return end + 1;
+  if (name === "mise" || name === "cage" || name === "direnv") {
+    const end = a.indexOf("--");
+    if (end > 0) return end + 1;
+    if (name === "mise" && /^(x|exec)$/.test(a[1] ?? "")) return ANYWHERE; // TOOL... CMD
+  }
   let operands = WRAPPER_OPERANDS[name] ?? 0;
   for (let i = 1; i < a.length; i++) {
     const t = a[i];
     if (t === "--") return i + 1;
     if (t.startsWith("-")) {
-      if (t.length === 2 && WRAPPER_VALUE_OPTS[name]?.includes(t[1])) i++;
-    } else if (name === "rtk" && t === "proxy") {
+      const takesValue = WRAPPER_VALUE_OPTS[name]?.includes(t[1]);
+      if (t.length === 2) {
+        if (takesValue) i++;
+      } else if (/^--[^=]+$/.test(t) || (!takesValue && /^-[A-Za-z0-9]+$/.test(t))) {
+        return ANYWHERE; // `--user bob`, `-nu bob`: the next word may be a value
+      }
+    } else if (name === "rtk" && RTK_RUNNERS.has(t)) {
       continue;
     } else if (!ENV_ASSIGN.test(t) && operands-- <= 0) {
       return i;
@@ -782,7 +810,7 @@ function expand(
     if (name === "env" && direct) expandEnvSplit(a, depth, out, at);
     const command = direct ? wrappedIndex(a) : -1;
     for (let i = 1; i < a.length; i++) {
-      expand(a.slice(i), depth + 1, out, seen, nested, i === command, at);
+      expand(a.slice(i), depth + 1, out, seen, nested, command === ANYWHERE || i === command, at);
     }
   } else if (name === "find") {
     for (let i = 1; i < a.length; i++) {

@@ -44,11 +44,11 @@ interface Place {
   foreign: boolean;
 }
 
-/** The places a scope can be in, as not every `cd` or `git switch` succeeds or even runs. */
+/** The places a shell process can be in, as not every `cd` or `git switch` succeeds or even runs. */
 interface State {
   now: Place[]; // while the current `&&` chain holds
   broken: Place[]; // additional ones once it may have stopped early
-  at: Position; // of the last command seen
+  at?: Position; // of the last command seen
 }
 
 const ANY_REPO = "*";
@@ -95,22 +95,21 @@ const GH_DENY: Array<[string, string, string]> = [
   ["auth", "token", "gh auth token prints a credential and is blocked."],
 ];
 
-// Commands that print, copy or pack the files they are given, with the options that take
-// the next word. `read` is `rtk read`.
-const READERS: Record<string, string[]> = {
-  cat: [], tac: [], nl: [], less: [], more: [], cp: [], rev: [], read: [], dd: [],
-  head: ["-n", "-c"], tail: ["-n", "-c"], bat: ["-l", "-r"], cut: ["-d", "-f", "-c", "-b"],
-  sort: ["-k", "-t", "-S", "-T"], uniq: ["-f", "-s", "-w"], paste: ["-d"],
-  diff: ["-U", "-x", "-I"], cmp: ["-n", "-i"], xxd: ["-l", "-s", "-c"],
-  od: ["-A", "-j", "-N", "-t", "-w"], hexdump: ["-n", "-s", "-e"], strings: ["-n"],
-  base64: ["-w"], scp: ["-P", "-o", "-F"], zip: ["-x"], tar: ["-C", "-X", "--exclude"],
-  rsync: ["-e", "-f", "--exclude", "--include", "--filter"],
-};
+// Commands that print, copy or pack the files they are given. `read` is `rtk read`.
+const READERS = new Set([
+  "cat", "tac", "nl", "head", "tail", "less", "more", "bat", "cut", "sort", "uniq", "paste",
+  "rev", "diff", "cmp", "xxd", "od", "hexdump", "strings", "base64", "dd", "cp", "scp", "rsync",
+  "tar", "zip", "read",
+]);
+// Their options that take a file name in the next word which is not read. The values of
+// other options (`head -n 5`) do no harm when they are taken for files.
+const SKIP_FILE_OPTS = ["--exclude", "--include", "--filter", "-x"];
 const GREP_OPTS = [
   "-A", "-B", "-C", "-m", "-d", "-D", "-e", "-f", "--include", "--exclude", "--exclude-dir",
   "--regexp", "--file",
 ];
-// Same, but the first operand is a pattern or a program, unless one of PATTERN_OPTS gives it.
+// Same, but the first operand is a pattern or a program, unless one of PATTERN_OPTS gives
+// it. All options that take the next word are listed, so as to find that operand.
 const PATTERN_READERS: Record<string, string[]> = {
   grep: GREP_OPTS, egrep: GREP_OPTS, fgrep: GREP_OPTS,
   rg: [
@@ -123,7 +122,7 @@ const PATTERN_READERS: Record<string, string[]> = {
 const PATTERN_OPTS = ["-e", "-f", "--regexp", "--expression", "--file"];
 
 const isReader = (name: string) =>
-  Object.hasOwn(READERS, name) || Object.hasOwn(PATTERN_READERS, name);
+  READERS.has(name) || Object.hasOwn(PATTERN_READERS, name);
 
 const MAX_ALIAS_DEPTH = 5;
 
@@ -545,7 +544,7 @@ function checkGh(argv: string[]): Decision | null {
 function filesRead(argv: string[]): string[] {
   const name = basename(argv[0]);
   const isPatternReader = Object.hasOwn(PATTERN_READERS, name);
-  const valued = isPatternReader ? PATTERN_READERS[name] : READERS[name];
+  const valued = isPatternReader ? PATTERN_READERS[name] : SKIP_FILE_OPTS;
   // True when `t` is the option `opt`, or a cluster of short options that ends with it.
   const is = (t: string, opt: string) =>
     t === opt || (opt.length === 2 && /^-[A-Za-z]+$/.test(t) && t.endsWith(opt[1]));
@@ -568,7 +567,7 @@ function filesRead(argv: string[]): string[] {
 /** Files whose content curl sends: `-T FILE`, `-d @FILE`, `-F name=@FILE`. */
 function filesSent(argv: string[]): string[] {
   return argv.flatMap((t, i) => {
-    if (argv[i - 1] === "-T" || argv[i - 1] === "--upload-file") return [t];
+    if (/^(-[A-Za-z]*T|--upload-file)$/.test(argv[i - 1] ?? "")) return [t]; // `-T`, `-sT`
     // An optional attached -d / -F, an optional field name up to `=`, then `@` and the
     // path (group 1), which ends before curl's `;type=...`.
     return /^(?:-[dF])?(?:[^@=]*=)?@([^;]+)/.exec(t)?.[1] ?? [];
@@ -584,8 +583,8 @@ function pathsRead(argv: string[]): string[] {
     const readsFiles = argv.some(
       (t, i) => i > 0 && /^-(exec|ok)(dir)?$/.test(argv[i - 1]) && isReader(basename(t))
     );
-    const firstTest = argv.findIndex((t, i) => i > 0 && /^[-(!]/.test(t));
-    return readsFiles ? argv.slice(1, firstTest) : [];
+    const args = argv.slice(1).filter((t) => !/^-[HLP]$/.test(t)); // these precede DIR
+    return readsFiles ? args.slice(0, args.findIndex((t) => /^[-(!]/.test(t))) : [];
   }
   return isReader(name) ? filesRead(argv) : [];
 }
@@ -619,48 +618,76 @@ function isDirectory(path: string): boolean {
 
 /** First deny wins; otherwise the first ask; otherwise null (allow). */
 export function evaluate(cmd: string, ctx: Context): Decision | null {
-  return evaluateIn(cmd, ctx, [{ dir: ctx.cwd, heads: {}, foreign: false }], 0);
+  return evaluateIn(cmd, ctx, [{ dir: ctx.cwd, heads: {}, foreign: false }], 0).decision;
 }
 
-function evaluateIn(cmd: string, ctx: Context, start: Place[], depth: number): Decision | null {
+interface Outcome {
+  decision: Decision | null;
+  /** Where the shell may be afterwards. */
+  after: Place[];
+}
+
+function evaluateIn(cmd: string, ctx: Context, start: Place[], depth: number): Outcome {
   let pending: Decision | null = null;
   // GIT_DIR and friends pick the repository, whatever the directory is.
   if (/\bGIT_(DIR|WORK_TREE|COMMON_DIR)\b/.test(cmd)) {
     start = start.map((place) => ({ ...place, foreign: true }));
   }
   const states = new Map<Scope, State>();
+  let root: State | undefined;
   for (const found of positioned(cmd)) {
     if (found.argv[0] === UNVERIFIABLE) {
       pending ??= ask(`${found.argv[1]}, so it cannot be checked. Proceed?`);
       continue;
     }
     const state = stateAt(found.at, states, start);
+    root ??= states.values().next().value; // stateAt() adds the outermost scope first
     const steps = state.now.map((place) => step(found, ctx, place, depth));
     const result = combine(steps.map((s) => s.decision));
-    if (result?.decision === "deny") return result;
+    if (result?.decision === "deny") return { decision: result, after: start };
     pending ??= result;
-    if (steps.some((s, i) => s.after !== state.now[i])) {
-      move(state, found, steps.map((s) => s.after));
+    const after = steps.flatMap((s) => s.after);
+    if (after.length !== state.now.length || after.some((place, i) => place !== state.now[i])) {
+      spreadHeads(found.at.scope, states, after);
+      move(state, found, after);
     }
   }
-  return pending;
+  return { decision: pending, after: root ? union(root.now, root.broken) : start };
+}
+
+// A branch switched in a subshell stays switched: unlike the directory, it belongs to the
+// repository. So the scopes around it get the heads of `after` as a possibility.
+function spreadHeads(scope: Scope, states: Map<Scope, State>, after: Place[]): void {
+  for (let up = scope.parent; up; up = up.parent) {
+    const outer = states.get(up)!;
+    const moved = outer.now.flatMap((place) =>
+      after.map((a) => ({ ...place, heads: { ...place.heads, ...a.heads } }))
+    );
+    outer.now = union(outer.now, moved);
+  }
 }
 
 /** The state of the command's scope, brought up to date with how the command is joined. */
 function stateAt(at: Position, states: Map<Scope, State>, start: Place[]): State {
-  let state = states.get(at.scope);
-  if (!state) {
-    let up = at.scope.parent;
-    while (up && !states.has(up)) up = up.parent;
-    const outer = up ? states.get(up) : undefined;
-    const now = !outer ? start : at.op === "&&" ? outer.now : union(outer.now, outer.broken);
-    state = { now, broken: [], at };
-    states.set(at.scope, state);
-  } else if (state.at !== at && at.op !== "&&") {
+  const known = states.has(at.scope);
+  const state = stateOf(at.scope, at.op, states, start);
+  if (known && state.at !== at && at.op !== "&&") {
     state.now = union(state.now, state.broken);
     state.broken = [];
   }
   state.at = at;
+  return state;
+}
+
+/** The state of a scope. A new one, entered through `op`, starts where the one around it is. */
+function stateOf(scope: Scope, op: Position["op"], states: Map<Scope, State>, start: Place[]): State {
+  let state = states.get(scope);
+  if (!state) {
+    const outer = scope.parent && stateOf(scope.parent, op, states, start);
+    const now = !outer ? start : op === "&&" ? outer.now : union(outer.now, outer.broken);
+    state = { now, broken: [] };
+    states.set(scope, state);
+  }
   return state;
 }
 
@@ -699,22 +726,23 @@ function step(
   ctx: Context,
   place: Place,
   depth: number
-): { decision: Decision | null; after: Place } {
+): Outcome {
   const name = basename(argv[0]);
-  if (name === "gh") return { decision: checkGh(argv), after: place };
-  if (name !== "git") {
-    const decision = direct ? checkRead(argv, ctx, place) : null;
-    return { decision, after: placeAfter(argv, place, ctx) };
-  }
+  // A word such as `cd` in the arguments of a wrapped command does not move the shell.
+  const after = (words: string[]) => [direct ? placeAfter(words, place, ctx) : place];
+  if (name === "gh") return { decision: checkGh(argv), after: [place] };
+  if (name !== "git") return { decision: direct ? checkRead(argv, ctx, place) : null, after: after(argv) };
   const real = unalias(argv, ctx, place);
   if ("argv" in real) {
-    return { decision: checkGit(real.argv, ctx, place), after: placeAfter(real.argv, place, ctx) };
+    return { decision: checkGit(real.argv, ctx, place), after: after(real.argv) };
   }
-  const decision =
-    depth < MAX_ALIAS_DEPTH
-      ? evaluateIn(real.shell, ctx, [place], depth + 1)
-      : ask("The git alias is nested too deeply to check. Proceed?");
-  return { decision, after: place };
+  if (depth >= MAX_ALIAS_DEPTH) {
+    return { decision: ask("The git alias is nested too deeply to check. Proceed?"), after: [place] };
+  }
+  const inner = evaluateIn(real.shell, ctx, [place], depth + 1);
+  // The alias runs in a shell of its own, so only a branch it switched to remains.
+  const switched = inner.after.map((p) => (p.heads === place.heads ? place : { ...place, heads: p.heads }));
+  return { decision: inner.decision, after: [...new Set(switched)] };
 }
 
 function git(dir: string, ...args: string[]): string | null {
