@@ -113,6 +113,9 @@ GitHub のリリースから入れるものは、週次の workflow（`.github/w
   - 有効にするのは、`config\addons.xml` にまだ項目がないアドオンだけ。オプション画面で無効にしたアドオンは、構成ファイルを流し直しても無効のまま
   - `config\addons.xml` がなければ、Tablacus Explorer と同じく `init\addons.xml`（同梱のアドオンの既定）から作る
   - 入れた後の更新は「アドオンの更新」に任せる。Tablacus Explorer の更新の確認のときに、アドオンも更新される
+- Arke（ファイラー）も winget に登録されていないため、GitHub リリース（`Koimsurai/Arke`）の setup を SHA256 で検証し、サイレントで入れる。入る先は `%LOCALAPPDATA%\Programs\Arke`（ユーザー単位、管理者権限は不要）
+  - 入れた後の更新は Arke 自身に任せる。構成ファイルは `arke.exe` があれば導入済みとみなす。固定した版と比べると、自己更新で進んだ版を古い版で上書きすることがあるため
+  - 版と SHA256 は新しいマシンに最初に入れる版を決めるだけで、週次の workflow が更新する
 
 ## 配布するファイル
 

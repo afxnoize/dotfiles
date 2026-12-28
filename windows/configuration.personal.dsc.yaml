@@ -126,3 +126,21 @@ properties:
           $dir = Get-TablacusDir
           Assert-TablacusClosed $dir
           Install-TablacusAddons $dir
+
+    # Arke is not in the winget repository, so run the setup from the GitHub release silently.
+    # Arke updates itself, so any installed version counts as done; the pin only decides
+    # what a new machine starts with. The weekly bump workflow moves the URL and the hash.
+    - resource: PSDscResources/Script
+      id: arke
+      directives:
+        description: Install Arke file explorer into %LOCALAPPDATA%\Programs\Arke
+      settings:
+        GetScript: |
+          @{ Result = (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Arke\arke.exe')).ToString() }
+        TestScript: |
+          Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Arke\arke.exe')
+        SetScript: |
+          . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Arke'
+          Install-Release -Name Arke -Sha256 '55e8d52583980a3cb86066e6c6882d0847e59550278346a42fcf409b3595c9a6' -Dir $dir -InstallArgs '/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Require (Join-Path $dir 'arke.exe') `
+            -Url 'https://github.com/Koimsurai/Arke/releases/download/v0.15.1/arke-0.15.1-setup.exe'
