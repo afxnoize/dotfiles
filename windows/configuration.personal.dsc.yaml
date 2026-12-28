@@ -70,12 +70,12 @@ properties:
         TestScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub\Taskbar'
-          Test-Release -Name BatteryHubTaskbar -Sha256 '4d7fee280aea747377e09b38e91611094b10d156320192711f8609374b6095c1' -Require (Join-Path $dir 'batteryhub-taskbar.exe')
+          Test-Release -Name BatteryHubTaskbar -Sha256 'ab95a705c358e9ba861efb4cda165d0289372e439eab039ba428d01467737b71' -Require (Join-Path $dir 'batteryhub-taskbar.exe')
         SetScript: |
           . ([scriptblock]::Create([IO.File]::ReadAllText('${WinGetConfigRoot}\scripts\release.ps1')))
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\BatteryHub\Taskbar'
-          Install-Release -Name BatteryHubTaskbar -Sha256 '4d7fee280aea747377e09b38e91611094b10d156320192711f8609374b6095c1' -Dir $dir -InstallArgs '/install /S /nolaunch' -Require (Join-Path $dir 'batteryhub-taskbar.exe') `
-            -Url 'https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v2.9/BatteryHub-Taskbar-Setup-v2.9.exe'
+          Install-Release -Name BatteryHubTaskbar -Sha256 'ab95a705c358e9ba861efb4cda165d0289372e439eab039ba428d01467737b71' -Dir $dir -InstallArgs '/install /S /nolaunch' -Require (Join-Path $dir 'batteryhub-taskbar.exe') `
+            -Url 'https://github.com/ferloom/Wireless-Device-Battery-Monitor/releases/download/v3.1/BatteryHub-Taskbar-Setup-v3.1.exe'
 
     # Tablacus Explorer is not in the winget repository, so fetch the zip from the GitHub release.
     # The zip is portable: settings live in config\ next to TE64.exe and survive upgrades,
